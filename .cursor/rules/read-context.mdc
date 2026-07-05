@@ -1,0 +1,18 @@
+---
+description: Read project context at the start of new chats
+alwaysApply: true
+---
+
+# Read CONTEXT.md first
+
+At the **start of every new chat** in this repository, read [CONTEXT.md](CONTEXT.md) before planning or editing code.
+
+Use it for:
+
+- Solution layout and target framework
+- Markov + block co-occurrence algorithm (training, generation, special tokens)
+- Key types and file ownership
+- CLI usage and common commands
+- Design decisions that should not be changed accidentally
+
+If `CONTEXT.md` and the code disagree, inspect the code, then update `CONTEXT.md` when behavior intentionally changed.

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MarkovGen.Cli/MarkovGen.Cli.csproj" />
+    <Project Path="src/MarkovGen.Core/MarkovGen.Core.csproj" />
+    <Project Path="src/MarkovGen.Server/MarkovGen.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MarkovGen.Core.Tests/MarkovGen.Core.Tests.csproj" />
+  </Folder>
+</Solution>
