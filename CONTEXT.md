@@ -38,15 +38,15 @@ Counts live in `CountGraph`; normalized probabilities are computed on demand via
 
 ### Generation
 
-Entry point: `MarkovTagModel.Generate(inputTokens, options, random?)`
+Entry point: `MarkovTagModel.Generate(inputTokens, options, random?)` where `inputTokens` is a list of `WeightedToken`.
 
 1. **Block bias** — `BuildBlockBias(inputTokens)`:
    - For each input token, look up its co-occurrence counts.
-   - **Add** counts across input tokens (key **union**), then normalize.
+   - **Scale** each token's counts by its weight, **add** across input tokens (key **union**), then normalize.
    - Empty input → no block bias (Markov-only).
 
 2. **Avoidance bias** — `BuildBlockBias(options.AvoidTokens)`:
-   - Uses the same co-occurrence union-sum semantics as positive block bias.
+   - Uses the same weighted co-occurrence union-sum semantics as positive block bias.
    - Applied as a soft penalty, not a hard exclusion: tokens near avoid input have their weights divided by `2^avoidanceWeight`, then normalized.
 
 3. **Each step** (up to `options.Count`):
@@ -85,9 +85,10 @@ Entry point: `MarkovTagModel.Generate(inputTokens, options, random?)`
 | `MarkovTagModelStore` | `MarkovTagModelStore.cs` | Save/load trained models to SQLite |
 | `TagOutputFormat` | `TagOutputFormat.cs` | Intended output format persisted with trained models |
 | `CountGraph` | `CountGraph.cs` | Count storage + normalized views |
-| `ProbabilityMath` | `ProbabilityMath.cs` | `Normalize`, `AddCounts` (union), `Multiply` (intersection), `Merge`, avoidance/repetition penalties |
+| `ProbabilityMath` | `ProbabilityMath.cs` | `Normalize`, `AddCounts` (union), `AddWeightedCounts`, `Multiply` (intersection), `Merge`, avoidance/repetition penalties |
 | `WeightedSampler` | `WeightedSampler.cs` | Deterministic ordering for reproducible sampling |
-| `TagGenerationOptions` | `TagGenerationOptions.cs` | `Count`, `Seed` (RNG), `Temperature`, `RepetitionPenalty`, `RepetitionExclusions`, `AvoidTokens` |
+| `WeightedToken` | `WeightedToken.cs` | Token + positive weight for guidance; optional `=weight` suffix parsing |
+| `TagGenerationOptions` | `TagGenerationOptions.cs` | `Count`, `Seed` (RNG), `Temperature`, `RepetitionPenalty`, `RepetitionExclusions`, `AvoidTokens` (`WeightedToken[]`) |
 
 Internal members on `MarkovTagModel` are visible to tests via `InternalsVisibleTo` in `MarkovGen.Core.csproj`.
 
@@ -110,7 +111,7 @@ Save drops and recreates graph storage tables (no migration; retraining replaces
 dotnet run --project src/MarkovGen.Cli -- train --grammar data/grammar.txt --block "space opera stars"
 dotnet run --project src/MarkovGen.Cli -- train --input corpus.txt
 dotnet run --project src/MarkovGen.Cli -- train --sqlite-db corpus.db --select "SELECT body FROM blocks"
-dotnet run --project src/MarkovGen.Cli -- generate --model data/markov-model.db --input "space" --avoid "military" --count 5 --format csv
+dotnet run --project src/MarkovGen.Cli -- generate --model data/markov-model.db --input "space=2" --input "opera=0.5" --avoid "military=3" --count 5 --format csv
 dotnet run --project src/MarkovGen.Cli -- tokenize --block "Space Opera, Stars!"
 ```
 
@@ -127,8 +128,8 @@ dotnet run --project src/MarkovGen.Cli -- tokenize --block "Space Opera, Stars!"
 | `--temperature` | train | Intended sampling temperature saved with model (default: 1.0) |
 | `--block` / `-b` | train | Inline training block (repeatable) |
 | `--model` | generate | Saved SQLite model path (required) |
-| `--input` / `-i` | generate | Input phrase (tokenized for positive block bias) |
-| `--avoid` | generate | Avoid phrase (tokenized for negative block bias) |
+| `--input` / `-i` | generate | Input token or phrase for positive block bias; optional suffix `=weight` (repeatable) |
+| `--avoid` | generate | Avoid token or phrase for negative block bias; optional suffix `=weight` (repeatable) |
 | `--count` / `-c` | generate | Max tokens to generate |
 | `--random-seed` | generate | RNG seed |
 | `--temperature` | generate | Override model sampling temperature |
@@ -147,8 +148,8 @@ Loads a saved model at startup and exposes generation over HTTP (default `http:/
 ```bash
 serve.cmd
 dotnet run --project src/MarkovGen.Server
-curl -X POST http://localhost:5080/api/generate -H "Content-Type: application/json" -d "{\"input\":[\"girl\",\"car\"],\"avoid\":[\"military\"],\"count\":10}"
-curl "http://localhost:5080/api/generate?input=girl&input=car&avoid=military&count=10&format=plain"
+curl -X POST http://localhost:5080/api/generate -H "Content-Type: application/json" -d "{\"input\":[{\"token\":\"girl\",\"weight\":1.0},{\"token\":\"space\",\"weight\":2.0}],\"avoid\":[{\"token\":\"military\",\"weight\":3.0}],\"count\":10}"
+curl "http://localhost:5080/api/generate?input=girl&input=car&input=space%3D2&avoid=military&count=10&format=plain"
 ```
 
 | Setting | Source | Meaning |
@@ -158,11 +159,11 @@ curl "http://localhost:5080/api/generate?input=girl&input=car&avoid=military&cou
 | `MarkovGen:DefaultTemperature` | config | Fallback temperature when model metadata omits it |
 | `Urls` / `ASPNETCORE_URLS` | config / env | Listen URL(s) |
 
-**POST `/api/generate`** — JSON body: `input` (array of input tokens, used as-is for block bias with fuzzy matching to corpus tokens), `avoid` (array of avoid tokens, also resolved to corpus tokens and applied as negative block bias), optional `count`, `seed` (RNG), `temperature` (override; defaults to model's saved temperature), `repetitionPenalty` (default: 1.0), `format` (override; defaults to model's trained format). Returns `{ "tokens": [...], "text": "...", "temperature": ..., "repetitionPenalty": ... }`.
+**POST `/api/generate`** — JSON body: `input` and `avoid` (arrays of `{ "token", "weight" }`), optional `count`, `seed` (RNG), `temperature` (override; defaults to model's saved temperature), `repetitionPenalty` (default: 1.0), `format` (override; defaults to model's trained format). Returns `{ "tokens": [...], "text": "...", "temperature": ..., "repetitionPenalty": ... }`.
 
 Input and avoid tokens are resolved to corpus vocabulary in order: exact match, whitespace-insensitive match (`"car"` → `" car"`), then closest Levenshtein match on whitespace-stripped forms.
 
-**GET `/api/generate`** — same fields as query parameters. Repeat `input` for each input token and `avoid` for each avoid token (`?input=girl&input=car&avoid=military`).
+**GET `/api/generate`** — same fields as query parameters. Repeat `input` for each input token and `avoid` for each avoid token. Optional `=weight` suffixes are supported on query values (`?input=space=2&input=opera=0.5`).
 
 **GET `/health`** — `{ "status": "ok" }`.
 
@@ -176,7 +177,7 @@ dotnet run --project src/MarkovGen.Cli -- --help
 
 ## Design decisions (read before changing behavior)
 
-- **Block bias sums co-occurrence counts** across input tokens (union), then normalizes. Tokens from any input token's co-occurrence neighborhood can receive non-zero block weight. Because `<END>` is in every block, it often appears in block bias when input tokens are valid corpus tokens.
+- **Block bias scales co-occurrence counts by per-token weight** before union-sum normalization. Tokens from any input token's co-occurrence neighborhood can receive non-zero block weight. Because `<END>` is in every block, it often appears in block bias when input tokens are valid corpus tokens.
 - **Counts vs probabilities** are separated so training and normalization can evolve independently.
 - **Input-guided generation** always starts Markov context from `<START>`; input and avoid tokens affect only block bias, not the first Markov transition.
 - Prefer **minimal, focused diffs** and match existing naming (`CountGraph`, `Merge`, `blockBias`, etc.).
@@ -188,6 +189,7 @@ Tests use small corpora with predictable structure. Important cases:
 - Normalization sums to 1.
 - Co-occurrence and sequential graphs include `<END>` where expected.
 - Block bias union-sum semantics (`BuildBlockBias_sums_seed_token_cooccurrence_counts`).
+- Per-token guidance weighting (`BuildBlockBias_scales_seed_token_contribution_by_weight`, weighted avoidance tests).
 - Deterministic generation with fixed RNG.
 - Early stop when `<END>` is sampled (`Generate_stops_when_end_token_is_sampled`).
 

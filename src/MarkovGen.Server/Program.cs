@@ -38,8 +38,8 @@ app.MapGet("/api/generate", (
     MarkovGenerationService service) => {
     try {
         GenerateResponse response = service.Generate(new GenerateRequest {
-            Input = input ?? [],
-            Avoid = avoid ?? [],
+            Input = ParseQueryGuidanceTokens(input),
+            Avoid = ParseQueryGuidanceTokens(avoid),
             Count = count,
             Seed = seed,
             Temperature = temperature,
@@ -51,6 +51,23 @@ app.MapGet("/api/generate", (
         return Results.BadRequest(new { error = ex.Message });
     }
 });
+
+static IReadOnlyList<WeightedTokenRequest> ParseQueryGuidanceTokens(string[]? values) {
+    if (values is null || values.Length == 0) {
+        return [];
+    }
+
+    WeightedTokenRequest[] tokens = new WeightedTokenRequest[values.Length];
+    for (int i = 0; i < values.Length; i++) {
+        WeightedToken parsed = WeightedToken.Parse(values[i]);
+        tokens[i] = new WeightedTokenRequest {
+            Token = parsed.Token,
+            Weight = parsed.Weight,
+        };
+    }
+
+    return tokens;
+}
 
 Console.Error.WriteLine($"MarkovGen server loaded model from {modelPath}");
 app.Run();

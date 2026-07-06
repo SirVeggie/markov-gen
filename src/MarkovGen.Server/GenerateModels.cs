@@ -1,8 +1,13 @@
 namespace MarkovGen.Server;
 
+public sealed class WeightedTokenRequest {
+    public required string Token { get; init; }
+    public double Weight { get; init; } = 1.0;
+}
+
 public sealed class GenerateRequest {
-    public IReadOnlyList<string> Input { get; init; } = [];
-    public IReadOnlyList<string> Avoid { get; init; } = [];
+    public IReadOnlyList<WeightedTokenRequest> Input { get; init; } = [];
+    public IReadOnlyList<WeightedTokenRequest> Avoid { get; init; } = [];
     public int? Count { get; init; }
     public long? Seed { get; init; }
     public double? Temperature { get; init; }

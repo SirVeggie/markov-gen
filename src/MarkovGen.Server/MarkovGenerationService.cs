@@ -14,8 +14,10 @@ public sealed class MarkovGenerationService {
     public GenerateResponse Generate(GenerateRequest request) {
         ArgumentNullException.ThrowIfNull(request);
 
-        IReadOnlyList<string> inputTokens = _loaded.Model.ResolveInputTokens(request.Input);
-        IReadOnlyList<string> avoidTokens = _loaded.Model.ResolveInputTokens(request.Avoid);
+        IReadOnlyList<WeightedToken> inputTokens = _loaded.Model.ResolveGuidanceTokens(
+            ToWeightedTokens(request.Input));
+        IReadOnlyList<WeightedToken> avoidTokens = _loaded.Model.ResolveGuidanceTokens(
+            ToWeightedTokens(request.Avoid));
         double temperature = request.Temperature ?? _loaded.Temperature;
         if (temperature <= 0) {
             throw new ArgumentOutOfRangeException(
@@ -54,6 +56,22 @@ public sealed class MarkovGenerationService {
             Temperature = temperature,
             RepetitionPenalty = repetitionPenalty,
         };
+    }
+
+    private static IReadOnlyList<WeightedToken> ToWeightedTokens(
+        IReadOnlyList<WeightedTokenRequest> tokens) {
+        if (tokens.Count == 0) {
+            return [];
+        }
+
+        WeightedToken[] weighted = new WeightedToken[tokens.Count];
+        for (int i = 0; i < tokens.Count; i++) {
+            WeightedTokenRequest token = tokens[i];
+            WeightedToken.ValidateWeight(token.Weight);
+            weighted[i] = new WeightedToken(token.Token, token.Weight);
+        }
+
+        return weighted;
     }
 
     private TagOutputFormat ResolveFormat(string? format) {

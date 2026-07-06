@@ -87,8 +87,10 @@ internal static class Program {
         ITokenizer tokenizer = TokenizerFactory.Create(
             loaded.TokenizationStrategy,
             loaded.Grammar);
-        IReadOnlyList<string> inputTokens = tokenizer.Tokenize(options.InputText);
-        IReadOnlyList<string> avoidTokens = tokenizer.Tokenize(options.AvoidText);
+        IReadOnlyList<WeightedToken> inputTokens =
+            WeightedToken.ExpandTokenized(tokenizer, options.InputEntries);
+        IReadOnlyList<WeightedToken> avoidTokens =
+            WeightedToken.ExpandTokenized(tokenizer, options.AvoidEntries);
         TokenizerGrammar grammar = TokenizerGrammar.Parse(loaded.Grammar);
         TagGenerationOptions generationOptions = new() {
             Count = options.Count,
@@ -164,7 +166,7 @@ internal static class Program {
             Usage:
               MarkovGen.Cli train --input corpus.txt
               MarkovGen.Cli train --sqlite-db corpus.db --select "SELECT body FROM tags"
-              MarkovGen.Cli generate --model data/markov-model.db --input "space opera" --avoid "military" --count 10
+              MarkovGen.Cli generate --model data/markov-model.db --input "space=2" --input "opera=0.5" --avoid "military=3" --count 10
               MarkovGen.Cli tokenize --block "Space Opera, Stars!"
 
             Commands:
@@ -186,8 +188,8 @@ internal static class Program {
 
             Generate options:
               --model             Path to a saved SQLite model (required)
-              --input, -i         Input tokens used for block-wise probability bias
-              --avoid             Input tokens used for negative block-wise probability bias
+              --input, -i         Input token or phrase for block bias; optional suffix =weight (repeatable)
+              --avoid             Avoid token or phrase for negative block bias; optional suffix =weight (repeatable)
               --count, -c         Maximum tokens to generate; may stop earlier at learned end (default: 5)
               --random-seed       RNG seed for repeatable output
               --temperature       Override model sampling temperature (default: saved at train time)

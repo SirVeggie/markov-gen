@@ -51,6 +51,24 @@ public static class ProbabilityMath {
         return combined;
     }
 
+    public static Dictionary<string, double> AddWeightedCounts(
+        IEnumerable<(IReadOnlyDictionary<string, int> Counts, double Weight)> weightedCountMaps) {
+        Dictionary<string, double> combined = new(StringComparer.Ordinal);
+
+        foreach ((IReadOnlyDictionary<string, int> counts, double weight) in weightedCountMaps) {
+            if (counts.Count == 0 || weight <= 0) {
+                continue;
+            }
+
+            foreach ((string key, int value) in counts) {
+                combined.TryGetValue(key, out double current);
+                combined[key] = current + value * weight;
+            }
+        }
+
+        return combined;
+    }
+
     public static Dictionary<string, double> Multiply(
         IEnumerable<IReadOnlyDictionary<string, double>> distributions) {
         Dictionary<string, double>? combined = null;

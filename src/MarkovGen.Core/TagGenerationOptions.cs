@@ -10,5 +10,5 @@ public sealed class TagGenerationOptions {
     /// <summary>Divide weights of already-generated tokens by this factor. 1.0 disables repetition penalty.</summary>
     public double RepetitionPenalty { get; init; } = 1.0;
     public IReadOnlySet<string> RepetitionExclusions { get; init; } = EmptyRepetitionExclusions;
-    public IReadOnlyList<string> AvoidTokens { get; init; } = [];
+    public IReadOnlyList<WeightedToken> AvoidTokens { get; init; } = [];
 }

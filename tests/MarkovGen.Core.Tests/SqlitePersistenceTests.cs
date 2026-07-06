@@ -39,8 +39,8 @@ public class SqlitePersistenceTests {
                 Seed = 42,
             };
 
-            IReadOnlyList<string> trainedOutput = trained.Generate(["space"], options, new Random(42));
-            IReadOnlyList<string> loadedOutput = loaded.Model.Generate(["space"], options, new Random(42));
+            IReadOnlyList<string> trainedOutput = trained.Generate([new WeightedToken("space")], options, new Random(42));
+            IReadOnlyList<string> loadedOutput = loaded.Model.Generate([new WeightedToken("space")], options, new Random(42));
 
             Assert.Equal(trainedOutput, loadedOutput);
             Assert.Equal(TokenizationStrategy.WordBoundary, loaded.TokenizationStrategy);

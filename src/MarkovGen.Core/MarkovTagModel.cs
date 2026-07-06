@@ -14,20 +14,28 @@ public sealed class MarkovTagModel {
 
     private CorpusTokenResolver? _inputTokenResolver;
 
-    public IReadOnlyList<string> ResolveInputTokens(IReadOnlyList<string> inputTokens) {
-        ArgumentNullException.ThrowIfNull(inputTokens);
+    public IReadOnlyList<WeightedToken> ResolveGuidanceTokens(IReadOnlyList<WeightedToken> guidanceTokens) {
+        ArgumentNullException.ThrowIfNull(guidanceTokens);
 
-        if (inputTokens.Count == 0) {
+        if (guidanceTokens.Count == 0) {
             return [];
         }
 
         CorpusTokenResolver resolver = _inputTokenResolver ??=
             CorpusTokenResolver.Create(CooccurrenceGraph);
-        return resolver.ResolveAll(inputTokens);
+
+        WeightedToken[] resolved = new WeightedToken[guidanceTokens.Count];
+        for (int i = 0; i < guidanceTokens.Count; i++) {
+            WeightedToken weighted = guidanceTokens[i];
+            WeightedToken.ValidateWeight(weighted.Weight);
+            resolved[i] = new WeightedToken(resolver.Resolve(weighted.Token), weighted.Weight);
+        }
+
+        return resolved;
     }
 
     public IReadOnlyList<string> Generate(
-        IReadOnlyList<string> inputTokens,
+        IReadOnlyList<WeightedToken> inputTokens,
         TagGenerationOptions options,
         Random? random = null) {
         ArgumentNullException.ThrowIfNull(inputTokens);
@@ -72,16 +80,16 @@ public sealed class MarkovTagModel {
         return generated;
     }
 
-    internal IReadOnlyDictionary<string, double> BuildBlockBias(IReadOnlyList<string> inputTokens) {
+    internal IReadOnlyDictionary<string, double> BuildBlockBias(IReadOnlyList<WeightedToken> inputTokens) {
         if (inputTokens.Count == 0) {
             return new Dictionary<string, double>(StringComparer.Ordinal);
         }
 
-        IEnumerable<IReadOnlyDictionary<string, int>> countMaps = inputTokens
-            .Select(token => CooccurrenceGraph.GetCounts(token))
-            .Where(counts => counts.Count > 0);
+        IEnumerable<(IReadOnlyDictionary<string, int> Counts, double Weight)> weightedCountMaps = inputTokens
+            .Select(weighted => (CooccurrenceGraph.GetCounts(weighted.Token), weighted.Weight))
+            .Where(entry => entry.Item1.Count > 0);
 
-        return ProbabilityMath.Normalize(ProbabilityMath.AddCounts(countMaps));
+        return ProbabilityMath.Normalize(ProbabilityMath.AddWeightedCounts(weightedCountMaps));
     }
 
     private static Dictionary<string, double> ApplyTemperature(

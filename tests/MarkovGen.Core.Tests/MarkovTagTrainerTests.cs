@@ -43,10 +43,36 @@ public class MarkovTagTrainerTests
         MarkovTagTrainer trainer = new();
         MarkovTagModel model = trainer.Train(["dragon scales"]);
 
-        IReadOnlyDictionary<string, double> blockBias = model.BuildBlockBias(["dragon"]);
+        IReadOnlyDictionary<string, double> blockBias = model.BuildBlockBias([new WeightedToken("dragon")]);
 
         Assert.Contains("dragon", blockBias.Keys);
         Assert.True(blockBias["dragon"] > 0);
+    }
+
+    [Fact]
+    public void BuildBlockBias_scales_seed_token_contribution_by_weight()
+    {
+        CountGraph cooccurrence = new();
+        cooccurrence.Increment("strong", "target", 9);
+        cooccurrence.Increment("strong", "other", 1);
+        cooccurrence.Increment("weak", "target", 1);
+        cooccurrence.Increment("weak", "other", 9);
+
+        MarkovTagModel model = new(new CountGraph(), cooccurrence);
+
+        IReadOnlyDictionary<string, double> balanced = model.BuildBlockBias([
+            new WeightedToken("strong", 1.0),
+            new WeightedToken("weak", 1.0),
+        ]);
+        IReadOnlyDictionary<string, double> weightedStrong = model.BuildBlockBias([
+            new WeightedToken("strong", 2.0),
+            new WeightedToken("weak", 1.0),
+        ]);
+
+        Assert.Equal(0.5, balanced["target"], precision: 5);
+        Assert.True(weightedStrong["target"] > balanced["target"]);
+        Assert.True(weightedStrong["other"] < balanced["other"]);
+        Assert.Equal(1.0, weightedStrong.Values.Sum(), precision: 5);
     }
 
     [Fact]
@@ -55,7 +81,10 @@ public class MarkovTagTrainerTests
         MarkovTagTrainer trainer = new();
         MarkovTagModel model = trainer.Train(["space opera stars", "space travel galaxy"]);
 
-        IReadOnlyDictionary<string, double> blockBias = model.BuildBlockBias(["space", "opera"]);
+        IReadOnlyDictionary<string, double> blockBias = model.BuildBlockBias([
+            new WeightedToken("space"),
+            new WeightedToken("opera"),
+        ]);
 
         Assert.Equal(
             [

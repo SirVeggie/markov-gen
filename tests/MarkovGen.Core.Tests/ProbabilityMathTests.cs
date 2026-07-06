@@ -21,6 +21,32 @@ public class ProbabilityMathTests
     }
 
     [Fact]
+    public void AddWeightedCounts_scales_each_map_before_summing()
+    {
+        Dictionary<string, int> left = new(StringComparer.Ordinal)
+        {
+            ["a"] = 2,
+            ["b"] = 1,
+        };
+
+        Dictionary<string, int> right = new(StringComparer.Ordinal)
+        {
+            ["b"] = 4,
+            ["c"] = 1,
+        };
+
+        Dictionary<string, double> combined = ProbabilityMath.AddWeightedCounts([
+            (left, 2.0),
+            (right, 0.5),
+        ]);
+
+        Assert.Equal(["a", "b", "c"], combined.Keys.OrderBy(static key => key, StringComparer.Ordinal));
+        Assert.Equal(4.0, combined["a"], precision: 5);
+        Assert.Equal(4.0, combined["b"], precision: 5);
+        Assert.Equal(0.5, combined["c"], precision: 5);
+    }
+
+    [Fact]
     public void AddCounts_unions_keys_and_sums_counts()
     {
         Dictionary<string, int> left = new(StringComparer.Ordinal)

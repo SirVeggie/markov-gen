@@ -48,7 +48,7 @@ public class CorpusTokenResolverTests {
     }
 
     [Fact]
-    public void Model_ResolveInputTokens_uses_corpus_tokens_for_block_bias() {
+    public void Model_ResolveGuidanceTokens_uses_corpus_tokens_for_block_bias() {
         const string grammar = """
             [CUSTOM_TOKENS]
              \w+
@@ -63,13 +63,13 @@ public class CorpusTokenResolverTests {
         ]);
 
         IReadOnlyDictionary<string, double> resolvedBias =
-            model.BuildBlockBias(model.ResolveInputTokens(["car"]));
+            model.BuildBlockBias(model.ResolveGuidanceTokens([new WeightedToken("car")]));
         IReadOnlyDictionary<string, double> unresolvedBias =
-            model.BuildBlockBias(["car"]);
+            model.BuildBlockBias([new WeightedToken("car")]);
 
         Assert.True(resolvedBias.Count > 0);
         Assert.Empty(unresolvedBias);
-        Assert.Equal(" car", model.ResolveInputTokens(["car"]).Single());
+        Assert.Equal(" car", model.ResolveGuidanceTokens([new WeightedToken("car")]).Single().Token);
     }
 
     private static CorpusTokenResolver CreateResolver(IReadOnlyList<string> tokens) {

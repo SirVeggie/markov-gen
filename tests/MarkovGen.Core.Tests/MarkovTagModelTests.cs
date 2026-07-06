@@ -19,8 +19,8 @@ public class MarkovTagModelTests
             Seed = seed,
         };
 
-        IReadOnlyList<string> first = model.Generate(["space"], options);
-        IReadOnlyList<string> second = model.Generate(["space"], options);
+        IReadOnlyList<string> first = model.Generate([new WeightedToken("space")], options);
+        IReadOnlyList<string> second = model.Generate([new WeightedToken("space")], options);
 
         Assert.Equal(first, second);
         Assert.NotEmpty(first);
@@ -44,8 +44,8 @@ public class MarkovTagModelTests
         };
 
         Random random = new(42);
-        IReadOnlyList<string> first = model.Generate(["space"], options, random);
-        IReadOnlyList<string> second = model.Generate(["space"], options, new Random(42));
+        IReadOnlyList<string> first = model.Generate([new WeightedToken("space")], options, random);
+        IReadOnlyList<string> second = model.Generate([new WeightedToken("space")], options, new Random(42));
 
         Assert.Equal(first, second);
         Assert.NotEmpty(first);
@@ -67,7 +67,7 @@ public class MarkovTagModelTests
 
         for (int i = 0; i < 100; i++)
         {
-            IReadOnlyList<string> generated = model.Generate(["opera"], options, new Random(i));
+            IReadOnlyList<string> generated = model.Generate([new WeightedToken("opera")], options, new Random(i));
             if (generated.Count == 0)
             {
                 continue;
@@ -75,6 +75,41 @@ public class MarkovTagModelTests
 
             Assert.DoesNotContain(generated[0], postOperaTokens);
         }
+    }
+
+    [Fact]
+    public void Generate_avoids_negative_block_cooccurrence_with_weighted_tokens()
+    {
+        CountGraph sequential = new();
+        sequential.Increment(MarkovTagModel.StartToken, "near", 100);
+        sequential.Increment(MarkovTagModel.StartToken, "far", 100);
+
+        CountGraph cooccurrence = new();
+        cooccurrence.Increment("near-anchor", "near", 9);
+        cooccurrence.Increment("near-anchor", "far", 1);
+        cooccurrence.Increment("far-anchor", "near", 1);
+        cooccurrence.Increment("far-anchor", "far", 9);
+
+        MarkovTagModel model = new(sequential, cooccurrence);
+        TagGenerationOptions balancedAvoid = new() {
+            Count = 1,
+            AvoidTokens = [
+                new WeightedToken("near-anchor", 1.0),
+                new WeightedToken("far-anchor", 1.0),
+            ],
+        };
+        TagGenerationOptions nearHeavyAvoid = new() {
+            Count = 1,
+            AvoidTokens = [
+                new WeightedToken("near-anchor", 2.0),
+                new WeightedToken("far-anchor", 1.0),
+            ],
+        };
+
+        double balancedNearRate = MeasureNearRate(model, balancedAvoid);
+        double nearHeavyNearRate = MeasureNearRate(model, nearHeavyAvoid);
+
+        Assert.True(nearHeavyNearRate < balancedNearRate);
     }
 
     [Fact]
@@ -91,7 +126,7 @@ public class MarkovTagModelTests
         MarkovTagModel model = new(sequential, cooccurrence);
         TagGenerationOptions options = new() {
             Count = 1,
-            AvoidTokens = ["avoid"],
+            AvoidTokens = [new WeightedToken("avoid", 1.0)],
         };
 
         int near = 0;
@@ -132,7 +167,7 @@ public class MarkovTagModelTests
         MarkovTagTrainer trainer = new();
         MarkovTagModel model = trainer.Train(["space opera"]);
 
-        IReadOnlyList<string> generated = model.Generate(["space"], new TagGenerationOptions { Count = 0 });
+        IReadOnlyList<string> generated = model.Generate([new WeightedToken("space")], new TagGenerationOptions { Count = 0 });
 
         Assert.Empty(generated);
     }
@@ -199,6 +234,25 @@ public class MarkovTagModelTests
         }
 
         Assert.True(repeatsPenalized < repeatsExcluded);
+    }
+
+    private static double MeasureNearRate(MarkovTagModel model, TagGenerationOptions options) {
+        int near = 0;
+        int total = 0;
+        for (int trial = 0; trial < 500; trial++) {
+            IReadOnlyList<string> generated = model.Generate([], options, new Random(trial));
+            if (generated.Count == 0) {
+                continue;
+            }
+
+            total++;
+            if (string.Equals(generated[0], "near", StringComparison.Ordinal)) {
+                near++;
+            }
+        }
+
+        Assert.True(total > 0);
+        return (double)near / total;
     }
 
     private static int CountAdjacentRepeats(IReadOnlyList<string> tokens) {

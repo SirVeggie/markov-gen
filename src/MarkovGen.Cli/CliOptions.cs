@@ -10,8 +10,8 @@ internal sealed class CliOptions {
     public string? ModelInputPath { get; init; }
     public string? ModelOutputPath { get; init; }
     public IReadOnlyList<string> InlineBlocks { get; init; } = [];
-    public string InputText { get; init; } = string.Empty;
-    public string AvoidText { get; init; } = string.Empty;
+    public IReadOnlyList<string> InputEntries { get; init; } = [];
+    public IReadOnlyList<string> AvoidEntries { get; init; } = [];
     public int Count { get; init; } = 5;
     public long? RandomSeed { get; init; }
     public double? Temperature { get; init; }
@@ -34,8 +34,8 @@ internal sealed class CliOptions {
         string? modelInputPath = null;
         string? modelOutputPath = null;
         List<string> inlineBlocks = [];
-        string inputText = string.Empty;
-        string avoidText = string.Empty;
+        List<string> inputEntries = [];
+        List<string> avoidEntries = [];
         int count = 5;
         long? randomSeed = null;
         double? temperature = null;
@@ -50,7 +50,7 @@ internal sealed class CliOptions {
             case "--input":
             case "-i":
                 if (command == CliCommand.Generate) {
-                    inputText = RequireValue(optionArgs, ref i, arg);
+                    inputEntries.Add(RequireValue(optionArgs, ref i, arg));
                 } else {
                     inputFilePath = RequireValue(optionArgs, ref i, arg);
                 }
@@ -73,7 +73,7 @@ internal sealed class CliOptions {
                 inlineBlocks.Add(RequireValue(optionArgs, ref i, arg));
                 break;
             case "--avoid":
-                avoidText = RequireValue(optionArgs, ref i, arg);
+                avoidEntries.Add(RequireValue(optionArgs, ref i, arg));
                 break;
             case "--count":
             case "-c":
@@ -127,8 +127,8 @@ internal sealed class CliOptions {
             ModelInputPath = modelInputPath,
             ModelOutputPath = modelOutputPath,
             InlineBlocks = inlineBlocks,
-            InputText = inputText,
-            AvoidText = avoidText,
+            InputEntries = inputEntries,
+            AvoidEntries = avoidEntries,
             Count = count,
             RandomSeed = randomSeed,
             Temperature = temperature,
