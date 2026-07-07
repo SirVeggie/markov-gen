@@ -432,6 +432,8 @@ FodyWeavers.xsd
 *.db
 *.sqlite3
 
+data/example_data.txt
+
 dy
 stderr*
 stdout*

@@ -7,10 +7,10 @@ cd /d "%~dp0"
 rem --- Edit tokenize options below --------------------------------------------
 
 rem Text file to tokenize. Leave empty to skip.
-set INPUT=data/example_data.txt
+::set INPUT=data/example_data.txt
 
 rem Inline text to tokenize. Comment out to skip.
-::set "BLOCK=Space Opera, Stars!"
+set "BLOCK=Space Opera, Stars!"
 
 rem word-boundary (default), word-split, or symbolic
 set "TOKENIZE=symbolic"
