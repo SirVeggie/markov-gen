@@ -16,13 +16,15 @@ internal sealed class CliOptions {
     public long? RandomSeed { get; init; }
     public double? Temperature { get; init; }
     public double? RepetitionPenalty { get; init; }
+    public int? MinCount { get; init; }
+    public IReadOnlyList<string> RemoveTokens { get; init; } = [];
     public TagOutputFormat? Format { get; init; }
     public TokenizationStrategy TokenizationStrategy { get; init; } = TokenizationStrategy.WordBoundary;
     public string Grammar { get; init; } = string.Empty;
 
     public static CliOptions Parse(IReadOnlyList<string> args) {
         if (args.Count == 0) {
-            throw new ArgumentException("Command required: train, generate, or tokenize.");
+            throw new ArgumentException("Command required: train, generate, tokenize, or prune.");
         }
 
         CliCommand command = ParseCommand(args[0]);
@@ -40,6 +42,8 @@ internal sealed class CliOptions {
         long? randomSeed = null;
         double? temperature = null;
         double? repetitionPenalty = null;
+        int? minCount = null;
+        List<string> removeTokens = [];
         TagOutputFormat? format = null;
         TokenizationStrategy tokenizationStrategy = TokenizationStrategy.WordBoundary;
         string grammar = string.Empty;
@@ -88,6 +92,12 @@ internal sealed class CliOptions {
             case "--repetition-penalty":
                 repetitionPenalty = double.Parse(RequireValue(optionArgs, ref i, arg));
                 break;
+            case "--min-count":
+                minCount = int.Parse(RequireValue(optionArgs, ref i, arg));
+                break;
+            case "--remove-tokens":
+                removeTokens.AddRange(ReadTokenList(RequireValue(optionArgs, ref i, arg)));
+                break;
             case "--format":
                 format = ParseFormat(RequireValue(optionArgs, ref i, arg));
                 break;
@@ -113,10 +123,15 @@ internal sealed class CliOptions {
             sqliteDatabasePath,
             sqliteQuery,
             modelInputPath,
+            minCount,
             inlineBlocks);
 
         if (command == CliCommand.Train && modelOutputPath is null) {
             modelOutputPath = MarkovTagModelStore.DefaultModelPath;
+        }
+
+        if (command == CliCommand.Prune && modelOutputPath is null) {
+            modelOutputPath = modelInputPath;
         }
 
         return new CliOptions {
@@ -133,6 +148,8 @@ internal sealed class CliOptions {
             RandomSeed = randomSeed,
             Temperature = temperature,
             RepetitionPenalty = repetitionPenalty,
+            MinCount = minCount,
+            RemoveTokens = removeTokens,
             Format = format,
             TokenizationStrategy = tokenizationStrategy,
             Grammar = grammar,
@@ -144,7 +161,8 @@ internal sealed class CliOptions {
             "train" => CliCommand.Train,
             "generate" => CliCommand.Generate,
             "tokenize" => CliCommand.Tokenize,
-            _ => throw new ArgumentException($"Unknown command: {value}. Use 'train', 'generate', or 'tokenize'."),
+            "prune" => CliCommand.Prune,
+            _ => throw new ArgumentException($"Unknown command: {value}. Use 'train', 'generate', 'tokenize', or 'prune'."),
         };
     }
 
@@ -154,7 +172,12 @@ internal sealed class CliOptions {
         string? sqliteDatabasePath,
         string? sqliteQuery,
         string? modelInputPath,
+        int? minCount,
         IReadOnlyList<string> inlineBlocks) {
+        if (minCount is < 1) {
+            throw new ArgumentException("--min-count must be at least 1.");
+        }
+
         switch (command) {
         case CliCommand.Train:
             if (string.IsNullOrWhiteSpace(inputFilePath) &&
@@ -177,9 +200,24 @@ internal sealed class CliOptions {
             }
 
             break;
+        case CliCommand.Prune:
+            if (string.IsNullOrWhiteSpace(modelInputPath)) {
+                throw new ArgumentException("--model is required for prune.");
+            }
+
+            break;
         default:
             throw new ArgumentOutOfRangeException(nameof(command), command, "Unhandled command.");
         }
+    }
+
+    private static IReadOnlyList<string> ReadTokenList(string path) {
+        string[]? tokens = System.Text.Json.JsonSerializer.Deserialize<string[]>(File.ReadAllText(path));
+        if (tokens is null || tokens.Any(token => token is null)) {
+            throw new ArgumentException($"{path} must contain a JSON array of token strings.");
+        }
+
+        return tokens;
     }
 
     private static string TryOptionalValue(IReadOnlyList<string> args, ref int index, string defaultValue) {

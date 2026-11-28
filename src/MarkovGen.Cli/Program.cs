@@ -15,6 +15,7 @@ internal static class Program {
                 CliCommand.Train => RunTrain(options),
                 CliCommand.Generate => RunGenerate(options),
                 CliCommand.Tokenize => RunTokenize(options),
+                CliCommand.Prune => RunPrune(options),
                 _ => throw new ArgumentOutOfRangeException(nameof(options.Command), options.Command, "Unhandled command."),
             };
         } catch (Exception ex) {
@@ -40,6 +41,10 @@ internal static class Program {
         MarkovTagModel model = trainer.Train(blocks, new ConsoleTrainingProgress());
 
         Console.Error.WriteLine();
+        if (options.MinCount is int minCount) {
+            model = PruneModel(model, minCount);
+        }
+
         WriteProgress($"Saving model to {options.ModelOutputPath}...");
         MarkovTagModelStore.Save(
             model,
@@ -51,6 +56,41 @@ internal static class Program {
         WriteProgress("Training complete.");
 
         return 0;
+    }
+
+    private static int RunPrune(CliOptions options) {
+        WriteProgress($"Loading model from {options.ModelInputPath}...");
+        LoadedMarkovTagModel loaded = MarkovTagModelStore.Load(options.ModelInputPath!);
+        MarkovTagModel model = PruneModel(loaded.Model, options.MinCount ?? 1, options.RemoveTokens);
+
+        WriteProgress($"Saving model to {options.ModelOutputPath}...");
+        MarkovTagModelStore.Save(
+            model,
+            options.ModelOutputPath!,
+            loaded.TokenizationStrategy,
+            loaded.Grammar,
+            loaded.OutputFormat,
+            loaded.Temperature);
+        WriteProgress("Pruning complete.");
+
+        return 0;
+    }
+
+    private static MarkovTagModel PruneModel(
+        MarkovTagModel model,
+        int minCount,
+        IReadOnlyList<string>? removeTokens = null) {
+        WriteProgress("Pruning tokens...");
+        MarkovTagModelPruneResult result = MarkovTagModelPruner.Prune(model, minCount, removeTokens);
+        WriteProgress(
+            $"Removed {result.RareTokensRemoved} rare tokens, {result.ListedTokensRemoved} listed tokens, " +
+            $"{result.DeadEndTokensRemoved} tokens left without successors, " +
+            $"and {result.UnreachableTokensRemoved} tokens unreachable from <START>.");
+        foreach (string token in result.ListedTokensNotFound ?? []) {
+            WriteProgress($"Listed token not in model: {System.Text.Json.JsonSerializer.Serialize(token)}");
+        }
+
+        return result.Model;
     }
 
     private static int RunTokenize(CliOptions options) {
@@ -168,11 +208,13 @@ internal static class Program {
               MarkovGen.Cli train --sqlite-db corpus.db --select "SELECT body FROM tags"
               MarkovGen.Cli generate --model data/markov-model.db --input "space=2" --input "opera=0.5" --avoid "military=3" --count 10
               MarkovGen.Cli tokenize --block "Space Opera, Stars!"
+              MarkovGen.Cli prune --model data/markov-model.db --min-count 3
 
             Commands:
               train       Train a model from text blocks and save to SQLite
               generate    Load a saved model and generate tags
               tokenize    Tokenize example text and print one token per line
+              prune       Remove rare tokens from a saved model
 
             Train options:
               --input, -i         Path to a text file containing training blocks
@@ -185,6 +227,7 @@ internal static class Program {
               --grammar           Tokenizer grammar file (cleanup rules and custom token patterns)
               --format            Intended output format saved with model: plain (default), lines, csv, or concat
               --temperature       Intended sampling temperature saved with model (default: 1.0)
+              --min-count         Drop tokens that occur fewer than this many times before saving
 
             Generate options:
               --model             Path to a saved SQLite model (required)
@@ -201,6 +244,12 @@ internal static class Program {
               --block, -b         Inline text to tokenize (repeatable; joined with newlines)
               --tokenize          word-boundary (default), word-split, or symbolic
               --grammar           Tokenizer grammar file (cleanup rules and custom token patterns)
+
+            Prune options:
+              --model             Path to a saved SQLite model (required)
+              --min-count         Drop tokens that occur fewer than this many times (optional)
+              --remove-tokens     JSON file with an array of tokens to drop whatever their count
+              --save-model        Output model path (default: overwrite --model)
 
             General:
               --help, -h          Show this help

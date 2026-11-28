@@ -83,6 +83,7 @@ Entry point: `MarkovTagModel.Generate(inputTokens, options, random?)` where `inp
 | `TrainingProgress` | `TrainingProgress.cs` | Block training progress payload for `IProgress<>` reporting |
 | `SqliteBlockReader` | `SqliteBlockReader.cs` | Read training blocks from SQLite via SELECT (first column) |
 | `MarkovTagModelStore` | `MarkovTagModelStore.cs` | Save/load trained models to SQLite |
+| `MarkovTagModelPruner` | `MarkovTagModelPruner.cs` | Drop tokens below a minimum occurrence count from both graphs |
 | `TagOutputFormat` | `TagOutputFormat.cs` | Intended output format persisted with trained models |
 | `CountGraph` | `CountGraph.cs` | Count storage + normalized views |
 | `ProbabilityMath` | `ProbabilityMath.cs` | `Normalize`, `AddCounts` (union), `AddWeightedCounts`, `Multiply` (intersection), `Merge`, avoidance/repetition penalties |
@@ -113,11 +114,12 @@ dotnet run --project src/MarkovGen.Cli -- train --input corpus.txt
 dotnet run --project src/MarkovGen.Cli -- train --sqlite-db corpus.db --select "SELECT body FROM blocks"
 dotnet run --project src/MarkovGen.Cli -- generate --model data/markov-model.db --input "space=2" --input "opera=0.5" --avoid "military=3" --count 5 --format csv
 dotnet run --project src/MarkovGen.Cli -- tokenize --block "Space Opera, Stars!"
+dotnet run --project src/MarkovGen.Cli -- prune --model data/markov-model.db --min-count 3
 ```
 
 | Flag | Command | Meaning |
 |------|---------|---------|
-| `train` / `generate` / `tokenize` | all | Subcommand (required) |
+| `train` / `generate` / `tokenize` / `prune` | all | Subcommand (required) |
 | `--input` / `-i` | train | Training text file |
 | `--sqlite-db` | train | SQLite database path for training block extraction |
 | `--sqlite-query` / `--select` | train | SELECT returning one text block per row (first column) |
@@ -126,6 +128,7 @@ dotnet run --project src/MarkovGen.Cli -- tokenize --block "Space Opera, Stars!"
 | `--grammar` | train, tokenize | Tokenizer grammar file (`[CLEANUP_TEXT]` + `[CUSTOM_TOKENS]` sections) |
 | `--format` | train | Intended output format saved with model: `plain` (default), `lines`, `csv`, or `concat` |
 | `--temperature` | train | Intended sampling temperature saved with model (default: 1.0) |
+| `--min-count` | train | Prune tokens occurring fewer than this many times before saving |
 | `--block` / `-b` | train | Inline training block (repeatable) |
 | `--model` | generate | Saved SQLite model path (required) |
 | `--input` / `-i` | generate | Input token or phrase for positive block bias; optional suffix `=weight` (repeatable) |
@@ -138,6 +141,14 @@ dotnet run --project src/MarkovGen.Cli -- tokenize --block "Space Opera, Stars!"
 | `--input` / `-i` | tokenize | Text file to tokenize |
 | `--block` / `-b` | tokenize | Inline text to tokenize (repeatable; joined with newlines) |
 | `--tokenize` | tokenize | `word-boundary` (default), `word-split`, or `symbolic` |
+| `--model` | prune | Saved SQLite model path (required) |
+| `--min-count` | prune | Drop tokens occurring fewer than this many times |
+| `--remove-tokens` | prune | JSON file with an array of tokens to drop whatever their count (prune needs this, `--min-count`, or both) |
+| `--save-model` | prune | Output model path (default: overwrite `--model`) |
+
+### Pruning
+
+A token's occurrence count is the sum of its outgoing sequential edge counts (incoming for tokens with no outgoing edges). Pruning removes tokens below `--min-count` and every edge touching them in both graphs; `<START>` and `<END>` are never removed. Kept tokens whose successors were all removed would become dead ends (generation would stop without sampling `<END>`), so they are removed too, repeating until none remain. Tokens listed in `--remove-tokens` are removed whatever their count. Finally, tokens no longer reachable from `<START>` through kept sequential edges are removed, since generation can never produce them (this cannot create new dead ends). Remaining tokens that lost an edge to a pruned token report a lower count afterwards, so pruning again with the same threshold can remove a few more.
 
 Training progress is written to **stderr** (block N/M and save status); generated tags and tokenize output go to **stdout**. The tokenize command prints one token per line and renders spaces as `⋅` and newlines as `↵`.
 

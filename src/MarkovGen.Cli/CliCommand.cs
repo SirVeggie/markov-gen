@@ -4,4 +4,5 @@ internal enum CliCommand {
     Train,
     Generate,
     Tokenize,
+    Prune,
 }
